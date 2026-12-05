@@ -4,6 +4,8 @@ Catch campaign failures before they cost money. SENTINEL checks every live campa
 
 An Aether Hive Systems Lab prototype. Every rule is a plain check: no AI guesswork and no live ad spend. Missing evidence counts as **unknown**, never as a pass.
 
+[![CI](https://github.com/darealone/sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/darealone/sentinel/actions/workflows/ci.yml)
+
 **Live demo:** https://darealone.github.io/sentinel/
 
 ## What's inside
@@ -67,7 +69,7 @@ The rules have limits:
 npm test
 ```
 
-You need Node 18 or newer. There are no dependencies.
+You need Node 18 or newer. There are no dependencies. CI runs the tests on every push and pull request.
 
 ## Production backlog
 
