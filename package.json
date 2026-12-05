@@ -1,0 +1,13 @@
+{
+  "name": "sentinel",
+  "version": "1.0.0",
+  "description": "Campaign reliability audit for marketing ops: landing pages, UTMs, conversion events, CRM delivery and budget pacing, ranked into one incident report. Browser demo and n8n workflows.",
+  "private": true,
+  "license": "MIT",
+  "author": "Al Hashemi",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "python3 -m http.server 8080"
+  },
+  "engines": { "node": ">=18" }
+}

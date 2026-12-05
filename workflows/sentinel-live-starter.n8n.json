@@ -1,0 +1,185 @@
+{
+  "name": "SENTINEL | Live URL audit starter",
+  "nodes": [
+    {
+      "id": "dba4b5e7-7114-485b-9233-80133b05bc50",
+      "name": "Manual check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6fedd4eb-ba25-4b6c-931b-1b5de01d5a93",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f8e1fb71-fdf0-4d1e-b6ad-20f90d7c3d56",
+      "name": "Approved campaign URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const fixture=[{id:'DE-042',name:'Search / Demo',owner:'Paid Search',url:'https://example.com/?utm_source=google&utm_medium=cpc&utm_campaign=demo',status:200,event:true,crm:true,spend:420,target:450},{id:'DE-043',name:'Meta / Prospecting',owner:'Paid Social',url:'https://example.com/?utm_source=meta&utm_medium=paid&utm_campaign=prospecting',status:200,event:true,crm:true,spend:580,target:600},{id:'DE-044',name:'LinkedIn / Launch',owner:'Demand Gen',url:'https://example.com/?utm_source=linkedin&utm_medium=paid&utm_campaign=launch',status:200,event:true,crm:true,spend:310,target:350}];\n\nreturn fixture.map(c=>({json:{id:c.id,name:c.name,owner:c.owner,url:c.url}}));"
+      }
+    },
+    {
+      "id": "25b8faf8-f52e-4b9f-946d-ed26e21a2852",
+      "name": "Probe destination",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "32421ccf-2dfd-4183-a47f-cbea24d707f6",
+      "name": "Map probe results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map((item,i)=>{const c=$(\"Approved campaign URLs\").itemMatching(i).json; return {json:{...c,status:item.json.statusCode??null}};});"
+      }
+    },
+    {
+      "id": "16021096-a101-4f25-8eb3-f18492de41ff",
+      "name": "Evaluate live evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function audit(rows) {\n const incidents=[]; let passed=0, total=0;\n for(const c of rows){\n  const add=(check,level,evidence,action)=>{total++;if(level==='pass')passed++;else incidents.push({id:c.id+':'+check,campaign:c.name,owner:c.owner,check,level,evidence,action});};\n  const valid=Number.isInteger(c.status)&&c.status>=100&&c.status<=599;\n  add('Landing page',!valid?'unknown':c.status>=200&&c.status<400?'pass':'critical',valid?'HTTP '+c.status:'No HTTP result','Verify destination and restore service; review campaign pause.');\n  let u;try{u=new URL(c.url)}catch{}\n  const missing=['utm_source','utm_medium','utm_campaign'].filter(k=>!u?.searchParams.get(k)?.trim());\n  add('Attribution',missing.length?'warning':'pass',missing.length?'Missing: '+missing.join(', '):'Required UTMs present','Repair destination URL and verify attribution.');\n  add('Conversion event',c.event===true?'pass':c.event===false?'critical':'unknown',c.event===true?'Synthetic event observed':c.event===false?'Synthetic event absent':'No synthetic test result','Inspect consent, tag configuration and event delivery.');\n  add('CRM delivery',c.crm===true?'pass':c.crm===false?'critical':'unknown',c.crm===true?'Test record received':c.crm===false?'Test record missing':'No CRM test result','Check form integration and CRM ingestion.');\n  const known=Number.isFinite(c.spend)&&c.spend>=0&&Number.isFinite(c.target)&&c.target>0;\n  add('Budget pacing',!known?'unknown':c.spend>c.target*1.2?'warning':'pass',known?`€${c.spend} vs €${c.target} expected to date`:'No comparable spend data','Review pacing and approved budget.');\n }\n const rank={critical:0,warning:1,unknown:2}; incidents.sort((a,b)=>rank[a.level]-rank[b.level]);\n return {total,passed,critical:incidents.filter(i=>i.level==='critical').length,warning:incidents.filter(i=>i.level==='warning').length,unknown:incidents.filter(i=>i.level==='unknown').length,incidents};\n}\nconst fixture=[{id:'DE-042',name:'Search / Demo',owner:'Paid Search',url:'https://example.com/?utm_source=google&utm_medium=cpc&utm_campaign=demo',status:200,event:true,crm:true,spend:420,target:450},{id:'DE-043',name:'Meta / Prospecting',owner:'Paid Social',url:'https://example.com/?utm_source=meta&utm_medium=paid&utm_campaign=prospecting',status:200,event:true,crm:true,spend:580,target:600},{id:'DE-044',name:'LinkedIn / Launch',owner:'Demand Gen',url:'https://example.com/?utm_source=linkedin&utm_medium=paid&utm_campaign=launch',status:200,event:true,crm:true,spend:310,target:350}];\n\nreturn [{json:{mode:\"live HTTP and UTM only\",...audit($input.all().map(i=>i.json))}}];"
+      }
+    },
+    {
+      "id": "4345ee88-f679-4ead-b309-003fd3267881",
+      "name": "Build incident report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json; return [{json:{...r,checkedAt:new Date().toISOString(),message:`SENTINEL | ${r.critical} critical, ${r.warning} warnings, ${r.unknown} unknown. ${r.passed}/${r.total} passed.\\n`+r.incidents.map(i=>`${i.level.toUpperCase()} | ${i.campaign} | ${i.evidence} | Owner: ${i.owner} | ${i.action}`).join(\"\\n\")}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual check": {
+      "main": [
+        [
+          {
+            "node": "Approved campaign URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Approved campaign URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved campaign URLs": {
+      "main": [
+        [
+          {
+            "node": "Probe destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probe destination": {
+      "main": [
+        [
+          {
+            "node": "Map probe results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map probe results": {
+      "main": [
+        [
+          {
+            "node": "Evaluate live evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate live evidence": {
+      "main": [
+        [
+          {
+            "node": "Build incident report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

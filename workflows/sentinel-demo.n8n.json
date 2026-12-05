@@ -1,0 +1,95 @@
+{
+  "name": "SENTINEL | Offline incident simulation",
+  "nodes": [
+    {
+      "id": "dc20dba6-4230-42f1-971d-065dccb854ea",
+      "name": "Run demo",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2d38d214-8d73-4241-a0cb-c020da39a1a9",
+      "name": "Campaign fixtures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const fixture=[{id:'DE-042',name:'Search / Demo',owner:'Paid Search',url:'https://example.com/?utm_source=google&utm_medium=cpc&utm_campaign=demo',status:200,event:true,crm:true,spend:420,target:450},{id:'DE-043',name:'Meta / Prospecting',owner:'Paid Social',url:'https://example.com/?utm_source=meta&utm_medium=paid&utm_campaign=prospecting',status:200,event:true,crm:true,spend:580,target:600},{id:'DE-044',name:'LinkedIn / Launch',owner:'Demand Gen',url:'https://example.com/?utm_source=linkedin&utm_medium=paid&utm_campaign=launch',status:200,event:true,crm:true,spend:310,target:350}];\n\nfixture[0].status=404; fixture[1].event=false; fixture[2].spend=490; return fixture.map(json=>({json}));"
+      }
+    },
+    {
+      "id": "b92f58c0-06fe-4d9d-a8bf-7e9efb714ff8",
+      "name": "Evaluate checks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function audit(rows) {\n const incidents=[]; let passed=0, total=0;\n for(const c of rows){\n  const add=(check,level,evidence,action)=>{total++;if(level==='pass')passed++;else incidents.push({id:c.id+':'+check,campaign:c.name,owner:c.owner,check,level,evidence,action});};\n  const valid=Number.isInteger(c.status)&&c.status>=100&&c.status<=599;\n  add('Landing page',!valid?'unknown':c.status>=200&&c.status<400?'pass':'critical',valid?'HTTP '+c.status:'No HTTP result','Verify destination and restore service; review campaign pause.');\n  let u;try{u=new URL(c.url)}catch{}\n  const missing=['utm_source','utm_medium','utm_campaign'].filter(k=>!u?.searchParams.get(k)?.trim());\n  add('Attribution',missing.length?'warning':'pass',missing.length?'Missing: '+missing.join(', '):'Required UTMs present','Repair destination URL and verify attribution.');\n  add('Conversion event',c.event===true?'pass':c.event===false?'critical':'unknown',c.event===true?'Synthetic event observed':c.event===false?'Synthetic event absent':'No synthetic test result','Inspect consent, tag configuration and event delivery.');\n  add('CRM delivery',c.crm===true?'pass':c.crm===false?'critical':'unknown',c.crm===true?'Test record received':c.crm===false?'Test record missing':'No CRM test result','Check form integration and CRM ingestion.');\n  const known=Number.isFinite(c.spend)&&c.spend>=0&&Number.isFinite(c.target)&&c.target>0;\n  add('Budget pacing',!known?'unknown':c.spend>c.target*1.2?'warning':'pass',known?`€${c.spend} vs €${c.target} expected to date`:'No comparable spend data','Review pacing and approved budget.');\n }\n const rank={critical:0,warning:1,unknown:2}; incidents.sort((a,b)=>rank[a.level]-rank[b.level]);\n return {total,passed,critical:incidents.filter(i=>i.level==='critical').length,warning:incidents.filter(i=>i.level==='warning').length,unknown:incidents.filter(i=>i.level==='unknown').length,incidents};\n}\nconst fixture=[{id:'DE-042',name:'Search / Demo',owner:'Paid Search',url:'https://example.com/?utm_source=google&utm_medium=cpc&utm_campaign=demo',status:200,event:true,crm:true,spend:420,target:450},{id:'DE-043',name:'Meta / Prospecting',owner:'Paid Social',url:'https://example.com/?utm_source=meta&utm_medium=paid&utm_campaign=prospecting',status:200,event:true,crm:true,spend:580,target:600},{id:'DE-044',name:'LinkedIn / Launch',owner:'Demand Gen',url:'https://example.com/?utm_source=linkedin&utm_medium=paid&utm_campaign=launch',status:200,event:true,crm:true,spend:310,target:350}];\n\nreturn [{json:{mode:\"simulation\",...audit($input.all().map(i=>i.json))}}];"
+      }
+    },
+    {
+      "id": "4fc6b300-1e6d-4979-9b91-99c1d381914f",
+      "name": "Build incident report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json; return [{json:{...r,checkedAt:new Date().toISOString(),message:`SENTINEL | ${r.critical} critical, ${r.warning} warnings, ${r.unknown} unknown. ${r.passed}/${r.total} passed.\\n`+r.incidents.map(i=>`${i.level.toUpperCase()} | ${i.campaign} | ${i.evidence} | Owner: ${i.owner} | ${i.action}`).join(\"\\n\")}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Run demo": {
+      "main": [
+        [
+          {
+            "node": "Campaign fixtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Campaign fixtures": {
+      "main": [
+        [
+          {
+            "node": "Evaluate checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate checks": {
+      "main": [
+        [
+          {
+            "node": "Build incident report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
