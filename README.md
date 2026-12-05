@@ -4,6 +4,8 @@ Catch campaign failures before they cost money. SENTINEL checks every live campa
 
 An Aether Hive Systems Lab prototype. Every rule is a plain check: no AI guesswork and no live ad spend. Missing evidence counts as **unknown**, never as a pass.
 
+**Live demo:** https://darealone.github.io/sentinel/
+
 ## What's inside
 
 | Path | What it is |
